@@ -18,25 +18,27 @@ LINE = (
     "table, it should have grown paws and held on like the rest of us."
 )
 MAX_CHARS = 280
+MIN_CHARS = 1
 
 
 def validate(line: str) -> None:
     """Check the sealed gate: UTF-8 text, 1-280 chars, one line."""
     assert line.strip(), "entry line is only white space"
-    assert "\n" not in line, "entry must be exactly one line"
-    assert len(line) <= MAX_CHARS, f"line is {len(line)} chars, cap is {MAX_CHARS}"
+    assert "\n" not in line and "\r" not in line, "entry must be exactly one line"
+    assert MIN_CHARS <= len(line) <= MAX_CHARS, (
+        f"line is {len(line)} chars, gate is {MIN_CHARS}-{MAX_CHARS}"
+    )
     line.encode("utf-8")  # raises if the text is not valid UTF-8
 
 
-def main() -> None:
-    validate(LINE)
-
-    out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/output")
+def write_entry(out_dir: Path) -> Path:
+    """Write entry.txt atomically and verify the landed bytes."""
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "entry.txt"
     staging = out_dir / "entry.txt.part"
+    payload = LINE + "\n"
     try:
-        staging.write_text(LINE + "\n", encoding="utf-8")
+        staging.write_text(payload, encoding="utf-8")
         staging.replace(target)
     except BaseException:
         # Never leave a half-written staging file behind: the gate
@@ -45,8 +47,15 @@ def main() -> None:
         raise
 
     landed = target.read_text(encoding="utf-8")
-    assert landed == LINE + "\n", "landed entry.txt does not match the chosen line"
+    assert landed == payload, "landed entry.txt does not match the chosen line"
+    validate(landed.rstrip("\n"))
+    return target
 
+
+def main() -> None:
+    validate(LINE)
+    out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/output")
+    write_entry(out_dir)
     print(LINE)
 
 
